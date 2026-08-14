@@ -7,3 +7,10 @@ Desktop.ini
 *.swp
 *.swo
 *~
+
+# Build output
+build/
+
+# Temporary scripts
+scripts/_*.py
+scripts/_*.js

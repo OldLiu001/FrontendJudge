@@ -1,3 +1,11 @@
+// ============================================================
+// RealOnlineJudge - inject.js
+// Main application logic for the OJ frontend
+//
+// Based on v2-new logic (gen/checker support, async judging)
+// Adapted for v1-old's split/allinone build system
+// ============================================================
+
 // 预定义区
 const PROGLANG_CPP_JSCPP = 'C++ (JSCPP)';
 const PROGLANG_JS_BUILTIN = 'JavaScript';
@@ -236,6 +244,8 @@ let problemstempl = {
 			io : [
 				['', 'Hello, World!'], // escaped
 			],
+			// gen: 'jscode with GenInOutPair() & RecommandedTestPointCount', // optional, escaped
+			// checker: 'jscode with CheckAnswer(ProgramOutput, ExpectOutput)', // optional, escaped
 		},
 		{
 			name : '两数相加',
@@ -339,50 +349,87 @@ function getCodeRunner() {
 	}
 	return runner;
 }
-function commit() {
+
+// ============================================================
+// commit() - v2 version with gen/checker support and async judging
+// ============================================================
+async function commit() {
 
 	if(!CURRENT_PROBLEM) {
 		alert("请先选择题目再提交捏~")
 		return;
 	}
 
-	let runner = getCodeRunner();
+	// showJudgeMask();  // v2: commented out (async judging doesn't block UI)
 
-	showJudgeMask();
+	setTimeout((() => {
+		let runner = getCodeRunner();
 
-	let status = 'AC';
-	try {
-		switch(CURRENT_PROBLEM.type) {
-			case 'io':
-				for (let i=0; i<CURRENT_PROBLEM.io.length; i++) {
-					let stdio = CURRENT_PROBLEM.io[i];
-					if (runner(getCode(), unescape(stdio[0])).trim() != unescape(stdio[1]).trim()) {
-						status = 'WA';
-						break;
+		let status = 'AC';
+		try {
+			switch(CURRENT_PROBLEM.type) {
+				case 'io':
+					// --- v2 NEW: Custom checker support ---
+					var checker;
+					if('checker' in CURRENT_PROBLEM) {
+						// alert('custom checker');
+						eval(unescape(CURRENT_PROBLEM.checker));
+						checker = CheckAnswer;
+					} else {
+						checker = (i, j) => i.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim() == j.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
 					}
-				}
-			break;
-			default:
-				alert('UNSUPPORTED PROBLEM TYPE!!!');
-			break;
+
+					// --- Static test cases (io array) ---
+					for (let i=0; i<CURRENT_PROBLEM.io.length; i++) {
+						let stdio = CURRENT_PROBLEM.io[i];
+						if (!checker(runner(getCode(), unescape(stdio[0])), unescape(stdio[1]))) {
+							status = 'WA';
+							break;
+						}
+					}
+					if (status == 'WA') break;
+
+					// --- v2 NEW: Random test point generator (gen field) ---
+					if('gen' in CURRENT_PROBLEM) {
+						// alert('gen');
+						eval(unescape(CURRENT_PROBLEM.gen));
+						while (RecommandedTestPointCount > 0) {
+							let dynstdio = GenInOutPair();
+							let timeStart = new Date().getTime();
+							if (!checker(runner(getCode(), dynstdio[0]), dynstdio[1])) {
+								status = 'WA';
+								break;
+							}
+							let timeEnd = new Date().getTime();
+							console.log('Test point time use:', timeEnd - timeStart);
+							// console.log(RecommandedTestPointCount);
+							RecommandedTestPointCount --;
+						}
+					}
+				break;
+				default:
+					alert('UNSUPPORTED PROBLEM TYPE!!!');
+				break;
+			}
+		} catch(e) {
+			status = 'RE';
 		}
-	} catch(e) {
-		status = 'RE';
-	}
 
-	// alert(status);
-	showResultMask(status);
+		// alert(status);
+		showResultMask(status);
 
-	// save status
-	if (!(CURRENT_PROBLEM.name in OldLiu_OJ_Finished)) OldLiu_OJ_Finished[CURRENT_PROBLEM.name] = {};
-	OldLiu_OJ_Finished[CURRENT_PROBLEM.name].status = status;
-	localStorage.setItem('oldliu_oj_finished', JSON.stringify(OldLiu_OJ_Finished));
-	setTimeout(() => {
-		// location.reload();
-		loadProblems();
-		hideMask();
-	}, 3000);
+		// save status
+		if (!(CURRENT_PROBLEM.name in OldLiu_OJ_Finished)) OldLiu_OJ_Finished[CURRENT_PROBLEM.name] = {};
+		OldLiu_OJ_Finished[CURRENT_PROBLEM.name].status = status;
+		localStorage.setItem('oldliu_oj_finished', JSON.stringify(OldLiu_OJ_Finished));
+		setTimeout(() => {
+			// location.reload();
+			loadProblems();
+			hideMask();
+		}, 3000);
+	}), 0);
 }
+
 function showJudgeMask() {
 	if(document.getElementById('fore'))document.getElementById('fore').classList.remove('hidden');
 	if(document.getElementById('background'))document.getElementById('background').classList.remove('hidden');
@@ -462,7 +509,7 @@ if (navigator.language.slice(0, 2) == 'zh') {switchlang2simplifiedchinese();}
 function switchlang2simplifiedchinese() {
 	document.getElementsByTagName('title')[0].innerText = '老刘的在线评测';
 	document.querySelector("#headlinetext").innerText = '老刘的在线评测';
-	document.querySelector("#stdintext").innerText = '输入'; //由于错误也打在里边，所以不“标准”了
+	document.querySelector("#stdintext").innerText = '输入'; //由于错误也打在里边，所以不"标准"了
 	document.querySelector("#stdouttext").innerText = '输出';
 
 	// 菜单区
